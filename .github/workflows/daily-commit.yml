@@ -1,0 +1,92 @@
+name: Safe Daily Commits
+
+on:
+  schedule:
+    # Morning run: 7:53 AM IST (2:23 UTC)
+    - cron: "23 2 * * *"
+    # Evening run: 7:21 PM IST (13:51 UTC)
+    - cron: "51 13 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  commit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+          fetch-depth: 0
+
+      - name: Generate natural commits
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          # Set up git with proper authentication
+          git config user.name "Devengoyal885"
+          git config user.email "goyaldeven4809@gmail.com"
+          git remote set-url origin https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git
+          
+          # Create file if it doesn't exist
+          if [ ! -f activity.log ]; then
+            echo "# Activity Log" > activity.log
+            echo "Started: $(date -u '+%Y-%m-%d %H:%M:%S UTC')" >> activity.log
+            echo "----------------------------------------" >> activity.log
+          fi
+          
+          # 3-7 commits per run (total 6-14 per day)
+          COMMITS_THIS_RUN=$((RANDOM % 5 + 3))
+          
+          # Diverse commit messages
+          MESSAGES=(
+            "feat: update activity log"
+            "fix: minor correction"
+            "docs: add comment"
+            "chore: daily maintenance"
+            "refactor: improve readability"
+            "style: format code"
+            "test: add test case"
+            "perf: small optimization"
+            "build: update config"
+            "ci: adjust workflow"
+          )
+          
+          echo "🔄 Starting $COMMITS_THIS_RUN commits..."
+          
+          for i in $(seq 1 $COMMITS_THIS_RUN); do
+            TIMESTAMP=$(date -u '+%Y-%m-%d %H:%M:%S UTC')
+            RANDOM_MSG=${MESSAGES[$RANDOM % ${#MESSAGES[@]}]}
+            
+            # Add timestamp and random message
+            echo "$TIMESTAMP - $RANDOM_MSG (commit #$i)" >> activity.log
+            
+            git add activity.log
+            git commit -m "$RANDOM_MSG" --allow-empty-message
+            
+            # Random delay 10-90 seconds (more natural)
+            SLEEP_TIME=$((RANDOM % 80 + 10))
+            echo "⏰ Waiting $SLEEP_TIME seconds before next commit..."
+            sleep $SLEEP_TIME
+          done
+          
+          # Push with retry mechanism
+          echo "📤 Pushing commits to repository..."
+          MAX_RETRIES=3
+          RETRY_COUNT=0
+          
+          while [ $RETRY_COUNT -lt $MAX_RETRIES ]; do
+            if git push; then
+              echo "✅ Successfully pushed all commits!"
+              exit 0
+            else
+              RETRY_COUNT=$((RETRY_COUNT + 1))
+              echo "⚠️ Push failed (attempt $RETRY_COUNT/$MAX_RETRIES). Retrying in 10 seconds..."
+              sleep 10
+              git pull --rebase
+            fi
+          done
+          
+          echo "❌ Failed to push after $MAX_RETRIES attempts"
+          exit 1
